@@ -1,0 +1,14 @@
+node_modules
+.next
+out
+.pgdata
+.pgdata.pid
+.env
+.env.local
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+next-env.d.ts
+tsconfig.tsbuildinfo
+.vercel

@@ -1,0 +1,258 @@
+// Stoqo — Smart Stock Management
+// Skema database PostgreSQL (Prisma ORM 6)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  WAREHOUSE
+  PURCHASING
+}
+
+enum TransactionType {
+  IN
+  OUT
+  SALE
+  ADJUSTMENT
+  RECEIPT
+}
+
+enum OrderStatus {
+  SUBMITTED
+  APPROVED
+  RECEIVED
+  CANCELLED
+}
+
+enum NotificationType {
+  LOW_STOCK
+  OUT_OF_STOCK
+  OVERSTOCK
+  EXPIRING_SOON
+  EXPIRED
+  STOCK_CHANGE
+  SALE
+  ORDER_UPDATE
+  SYSTEM
+}
+
+enum NotificationSeverity {
+  CRITICAL
+  WARNING
+  SUCCESS
+  INFO
+}
+
+model User {
+  id            String             @id @default(cuid())
+  username      String             @unique
+  name          String
+  email         String             @unique
+  passwordHash  String
+  role          Role               @default(WAREHOUSE)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  transactions  StockTransaction[]
+  notifications Notification[]
+  ordersCreated PurchaseOrder[]    @relation("OrderCreatedBy")
+  ordersApproved PurchaseOrder[]   @relation("OrderApprovedBy")
+
+  @@index([role])
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  products    Product[]
+}
+
+model Supplier {
+  id           String          @id @default(cuid())
+  code         String          @unique
+  name         String
+  contactName  String
+  email        String
+  phone        String
+  city         String
+  leadTimeDays Int             @default(3)
+  createdAt    DateTime        @default(now())
+  products     Product[]
+  orders       PurchaseOrder[]
+}
+
+model Product {
+  id             String             @id @default(cuid())
+  sku            String             @unique
+  name           String
+  description    String?
+  unit           String             @default("pcs")
+  price          Float              @default(0)
+  categoryId     String
+  supplierId     String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  category       Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  supplier       Supplier           @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  inventory      Inventory?
+  sales          Sale[]
+  transactions   StockTransaction[]
+  orders         PurchaseOrder[]
+  stockoutEvents StockoutEvent[]
+  storeStocks    StoreStock[]
+
+  @@index([categoryId])
+  @@index([supplierId])
+  @@index([name])
+}
+
+model Inventory {
+  id         String   @id @default(cuid())
+  productId  String   @unique
+  quantity   Int      @default(0)
+  minStock   Int      @default(10)
+  maxStock   Int      @default(100)
+  location   String   @default("Gudang Utama - Rak A1")
+  expiryDate DateTime? @db.Date
+  updatedAt  DateTime @updatedAt
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Sale {
+  id        String   @id @default(cuid())
+  productId String
+  date      DateTime @db.Date
+  quantity  Int
+  revenue   Float    @default(0)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, date])
+  @@index([date])
+  @@index([productId, date])
+}
+
+model StockTransaction {
+  id          String          @id @default(cuid())
+  productId   String
+  userId      String?
+  type        TransactionType
+  quantity    Int // bertanda: positif menambah stok, negatif mengurangi stok
+  stockBefore Int
+  stockAfter  Int
+  note        String?
+  reference   String?
+  createdAt   DateTime        @default(now())
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([productId])
+  @@index([type])
+}
+
+model PurchaseOrder {
+  id             String               @id @default(cuid())
+  orderNumber    String               @unique
+  productId      String
+  supplierId     String
+  quantity       Int
+  unitPrice      Float
+  estimatedTotal Float
+  status         OrderStatus          @default(SUBMITTED)
+  notes          String?
+  recommendedQty Int?
+  cancelReason   String?
+  createdById    String
+  approvedById   String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  approvedAt     DateTime?
+  receivedAt     DateTime?
+  cancelledAt    DateTime?
+  product        Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplier       Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  createdBy      User                 @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy     User?                @relation("OrderApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  notifications  Notification[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([productId])
+}
+
+model StockoutEvent {
+  id         String   @id @default(cuid())
+  productId  String
+  occurredAt DateTime @default(now())
+  note       String?
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([occurredAt])
+  @@index([productId, occurredAt])
+}
+
+model Notification {
+  id        String               @id @default(cuid())
+  userId    String
+  type      NotificationType
+  severity  NotificationSeverity @default(INFO)
+  title     String
+  message   String
+  link      String?
+  productId String?
+  orderId   String?
+  dedupeKey String               @unique
+  readAt    DateTime?
+  createdAt DateTime             @default(now())
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order     PurchaseOrder?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([type])
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+/// Gerai Carrefour (data simulasi untuk pemantauan persediaan multi-lokasi).
+model Store {
+  id        String       @id @default(cuid())
+  code      String       @unique
+  name      String
+  city      String
+  address   String
+  type      String       @default("Supermarket")
+  isMain    Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  stocks    StoreStock[]
+
+  @@index([name])
+}
+
+/// Jumlah stok satu produk di satu gerai.
+model StoreStock {
+  id        String   @id @default(cuid())
+  storeId   String
+  productId String
+  quantity  Int      @default(0)
+  minStock  Int      @default(0)
+  updatedAt DateTime @updatedAt
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, productId])
+  @@index([productId])
+}
