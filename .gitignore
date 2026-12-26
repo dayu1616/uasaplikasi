@@ -4,7 +4,8 @@ out
 .pgdata
 .pgdata.pid
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 npm-debug.log*
 .DS_Store
