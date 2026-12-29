@@ -5,11 +5,9 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   BellRing,
-  Check,
   Info,
   KeyRound,
   LogOut,
-  Minus,
   Save,
   Settings2,
   ShieldCheck,
@@ -17,8 +15,8 @@ import {
   UserRound,
 } from 'lucide-react';
 import { ApiClientError, apiFetch, getErrorMessage, zodFieldErrors } from '@/lib/client';
-import { ALL_ROLES, ROLE_META, can, type Permission, type Role } from '@/lib/roles';
-import { cn, formatDateOnly, getInitials } from '@/lib/utils';
+import { ROLE_META, can, type Role } from '@/lib/roles';
+import { formatDateOnly, getInitials } from '@/lib/utils';
 import { changePasswordSchema, profileUpdateSchema, settingsSchema } from '@/lib/validations';
 import type { AppSettingsDTO, SessionUserDTO } from '@/types/stoqo';
 import { PageHeader, InfoNote } from '@/components/ui/misc';
@@ -28,29 +26,6 @@ import { Button } from '@/components/ui/button';
 import { Field, FormError } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
 import { LogoutButton } from '@/components/layout/logout-button';
-import { BrandLockup, CarrefourMark } from '@/components/brand';
-
-const PERMISSION_ROWS: { permission: Permission; label: string }[] = [
-  { permission: 'products.view', label: 'Melihat data barang & detail stok' },
-  { permission: 'products.create', label: 'Menambah barang baru' },
-  { permission: 'products.edit', label: 'Mengubah data barang' },
-  { permission: 'products.delete', label: 'Menghapus barang' },
-  { permission: 'stock.manage', label: 'Mencatat stok masuk, keluar, dan penyesuaian' },
-  { permission: 'sales.record', label: 'Mencatat penjualan' },
-  { permission: 'forecast.view', label: 'Melihat prediksi stok & rekomendasi pesanan' },
-  { permission: 'orders.view', label: 'Melihat daftar pesanan' },
-  { permission: 'orders.create', label: 'Membuat pesanan ke supplier' },
-  { permission: 'orders.approve', label: 'Menyetujui pesanan' },
-  { permission: 'orders.cancel', label: 'Membatalkan pesanan' },
-  { permission: 'orders.receive', label: 'Menandai pesanan diterima' },
-  { permission: 'reports.view', label: 'Melihat & mengunduh laporan' },
-  { permission: 'suppliers.view', label: 'Melihat manajemen pemasok & riwayat pengiriman' },
-  { permission: 'stores.view', label: 'Melihat persediaan per gerai' },
-  { permission: 'impact.view', label: 'Melihat dashboard dampak bisnis' },
-  { permission: 'notifications.view', label: 'Menerima notifikasi persediaan' },
-  { permission: 'users.manage', label: 'Mengelola akun pengguna' },
-  { permission: 'settings.system', label: 'Mengubah pengaturan sistem' },
-];
 
 function clearKey(errors: Record<string, string>, key: string): Record<string, string> {
   if (!errors[key]) return errors;
@@ -208,7 +183,7 @@ export function SettingsView({ user, settings }: { user: SessionUserDTO; setting
           </>
         }
         title="Pengaturan"
-        description="Kelola profil dan kata sandi akun Anda, atur parameter sistem bila Anda Admin Sistem, serta lihat ringkasan hak akses tiap peran."
+        description="Kelola profil dan kata sandi akun Anda, serta atur parameter sistem bila Anda Admin Sistem."
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -533,139 +508,8 @@ export function SettingsView({ user, settings }: { user: SessionUserDTO; setting
         </InfoNote>
       )}
 
-      {/* Matriks hak akses */}
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary" aria-hidden="true">
-              <ShieldCheck className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="text-lg font-bold tracking-[-0.01em] text-ink">Matriks Hak Akses Peran</h2>
-              <p className="mt-0.5 text-sm text-ink-2">
-                Ringkasan tindakan yang diizinkan untuk setiap peran. Peran Anda saat ini: <span className="font-semibold text-ink">{roleMeta.label}</span>.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4 text-xs font-medium text-ink-2">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="flex h-5 w-5 items-center justify-center rounded-md bg-success-soft text-success" aria-hidden="true">
-                <Check className="h-3.5 w-3.5" />
-              </span>
-              Diizinkan
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="flex h-5 w-5 items-center justify-center rounded-md bg-inset text-ink-3" aria-hidden="true">
-                <Minus className="h-3.5 w-3.5" />
-              </span>
-              Tidak diizinkan
-            </span>
-          </div>
-        </div>
-
-        <p className="mt-4 px-5 text-2xs text-ink-3 sm:hidden">Geser tabel ke samping untuk melihat semua peran.</p>
-        <div className="mt-3 overflow-x-auto border-t border-line">
-          <table className="w-full min-w-[680px] border-collapse text-left">
-            <caption className="sr-only">Matriks hak akses tiap peran di aplikasi Stoqo</caption>
-            <thead>
-              <tr className="bg-inset/70 text-2xs uppercase tracking-[0.08em] text-ink-3">
-                <th scope="col" className="px-5 py-3 font-semibold">
-                  Hak akses
-                </th>
-                {ALL_ROLES.map((item) => {
-                  const isCurrent = item === role;
-                  return (
-                    <th
-                      key={item}
-                      scope="col"
-                      className={cn('px-3 py-3 text-center font-semibold', isCurrent ? 'bg-primary-50 text-primary-700' : '')}
-                    >
-                      {ROLE_META[item].label}
-                      {isCurrent ? <span className="mt-0.5 block text-2xs font-bold normal-case tracking-normal">Peran Anda</span> : null}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {PERMISSION_ROWS.map((row) => (
-                <tr key={row.permission} className="table-row-hover">
-                  <th scope="row" className="px-5 py-3 text-sm font-medium text-ink-2">
-                    {row.label}
-                  </th>
-                  {ALL_ROLES.map((item) => {
-                    const allowed = can(item, row.permission);
-                    const isCurrent = item === role;
-                    return (
-                      <td key={item} className={cn('px-3 py-3 text-center', isCurrent ? 'bg-primary-50/50' : '')}>
-                        {allowed ? (
-                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-success-soft text-success" title="Diizinkan">
-                            <Check className="h-4 w-4" aria-hidden="true" />
-                            <span className="sr-only">Diizinkan</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-inset text-ink-3" title="Tidak diizinkan">
-                            <Minus className="h-4 w-4" aria-hidden="true" />
-                            <span className="sr-only">Tidak diizinkan</span>
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="border-t border-line bg-inset/50 px-5 py-3 text-2xs leading-relaxed text-ink-3">
-          Admin Sistem memiliki seluruh hak akses operasional sebagai cadangan bila anggota tim lain berhalangan. Peran diambil dari database
-          setiap kali halaman dimuat sehingga perubahan peran oleh Admin Sistem langsung berlaku.
-        </p>
-      </Card>
-
       {/* Tentang & sesi */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <Card className="overflow-hidden">
-          <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <div className="mb-4">
-                <BrandLockup variant="light" />
-              </div>
-              <h2 className="text-lg font-bold tracking-[-0.01em] text-ink">Stoqo — Smart Stock Management</h2>
-              <p className="mt-0.5 text-sm font-semibold text-primary">Kelola Stok, Lebih Mudah!</p>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-2">
-                Aplikasi internal pengelolaan persediaan untuk Carrefour: mencatat stok masuk, keluar, penjualan, dan penyesuaian; memantau
-                kedaluwarsa; memprediksi kebutuhan 7 dan 30 hari dengan metode statistik; mengelola pesanan supplier dengan persetujuan berjenjang;
-                serta menyusun laporan yang dapat diunduh dalam PDF dan Excel.
-              </p>
-            </div>
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-line bg-inset px-2.5 py-1 text-2xs font-bold text-ink-2">
-              <CarrefourMark className="h-3.5 w-3.5" />
-              v1.0 · Prototipe internal
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 border-t border-line bg-inset/40 p-5 sm:grid-cols-3">
-            <div className="rounded-panel border border-line bg-white px-3.5 py-3">
-              <p className="text-xs font-bold text-ink">Data contoh (simulasi)</p>
-              <p className="mt-1 text-2xs leading-relaxed text-ink-2">
-                Seluruh barang, penjualan, transaksi, pesanan, dan notifikasi adalah data simulasi yang tersimpan di database PostgreSQL.
-              </p>
-            </div>
-            <div className="rounded-panel border border-line bg-white px-3.5 py-3">
-              <p className="text-xs font-bold text-ink">Prediksi statistik</p>
-              <p className="mt-1 text-2xs leading-relaxed text-ink-2">
-                Prediksi memakai perhitungan statistik deterministik dari riwayat penjualan, stok, dan waktu kirim supplier — bukan AI generatif.
-              </p>
-            </div>
-            <div className="rounded-panel border border-line bg-white px-3.5 py-3">
-              <p className="text-xs font-bold text-ink">Satu alur terhubung</p>
-              <p className="mt-1 text-2xs leading-relaxed text-ink-2">
-                Perubahan stok, pesanan, dan pengaturan langsung memengaruhi dashboard, prediksi, notifikasi, dan laporan.
-              </p>
-            </div>
-          </div>
-        </Card>
-
+      <div>
         <Card className="flex min-w-0 flex-col">
           <div className="flex items-start gap-3 px-5 pt-5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-inset text-ink-2" aria-hidden="true">
