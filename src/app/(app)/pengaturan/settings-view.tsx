@@ -4,20 +4,18 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  BellRing,
   Info,
   KeyRound,
   LogOut,
   Save,
   Settings2,
   ShieldCheck,
-  SlidersHorizontal,
   UserRound,
 } from 'lucide-react';
 import { ApiClientError, apiFetch, getErrorMessage, zodFieldErrors } from '@/lib/client';
 import { ROLE_META, can, type Role } from '@/lib/roles';
 import { formatDateOnly, getInitials } from '@/lib/utils';
-import { changePasswordSchema, profileUpdateSchema, settingsSchema } from '@/lib/validations';
+import { changePasswordSchema, profileUpdateSchema } from '@/lib/validations';
 import type { AppSettingsDTO, SessionUserDTO } from '@/types/stoqo';
 import { PageHeader, InfoNote } from '@/components/ui/misc';
 import { Card } from '@/components/ui/card';
@@ -26,6 +24,8 @@ import { Button } from '@/components/ui/button';
 import { Field, FormError } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
 import { LogoutButton } from '@/components/layout/logout-button';
+import type { SettingsImpactProductInput } from '@/lib/settings-impact';
+import { SystemSettingsCard } from './system-settings-card';
 
 function clearKey(errors: Record<string, string>, key: string): Record<string, string> {
   if (!errors[key]) return errors;
@@ -34,7 +34,17 @@ function clearKey(errors: Record<string, string>, key: string): Record<string, s
   return next;
 }
 
-export function SettingsView({ user, settings }: { user: SessionUserDTO; settings: AppSettingsDTO | null }) {
+export function SettingsView({
+  user,
+  settings,
+  impactProducts = [],
+  historyProductCount = 0,
+}: {
+  user: SessionUserDTO;
+  settings: AppSettingsDTO | null;
+  impactProducts?: SettingsImpactProductInput[];
+  historyProductCount?: number;
+}) {
   const router = useRouter();
   const toast = useToast();
   const role = user.role as Role;
@@ -117,62 +127,6 @@ export function SettingsView({ user, settings }: { user: SessionUserDTO; setting
   }
 
   /* ----------------------------- Pengaturan sistem --------------------------- */
-  const [system, setSystem] = useState({
-    expiryWarningDays: settings ? String(settings.expiryWarningDays) : '',
-    safetyStockBufferPercent: settings ? String(settings.safetyStockBufferPercent) : '',
-  });
-  const [savedSettings, setSavedSettings] = useState<AppSettingsDTO | null>(settings);
-  const [systemErrors, setSystemErrors] = useState<Record<string, string>>({});
-  const [systemFormError, setSystemFormError] = useState<string | null>(null);
-  const [savingSystem, setSavingSystem] = useState(false);
-
-  async function handleSystemSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (savingSystem || !canManageSystem) return;
-    setSystemFormError(null);
-    const localErrors: Record<string, string> = {};
-    if (system.expiryWarningDays.trim() === '') localErrors.expiryWarningDays = 'Batas peringatan kedaluwarsa wajib diisi.';
-    if (system.safetyStockBufferPercent.trim() === '') localErrors.safetyStockBufferPercent = 'Buffer stok pengaman wajib diisi.';
-    if (Object.keys(localErrors).length > 0) {
-      setSystemErrors(localErrors);
-      return;
-    }
-    const parsed = settingsSchema.safeParse({
-      expiryWarningDays: system.expiryWarningDays,
-      safetyStockBufferPercent: system.safetyStockBufferPercent,
-    });
-    if (!parsed.success) {
-      setSystemErrors(zodFieldErrors(parsed.error));
-      return;
-    }
-    setSystemErrors({});
-    setSavingSystem(true);
-    try {
-      const result = await apiFetch<{ settings: AppSettingsDTO; message: string }>('/api/settings', {
-        method: 'PUT',
-        body: JSON.stringify(parsed.data),
-      });
-      setSavedSettings(result.settings);
-      setSystem({
-        expiryWarningDays: String(result.settings.expiryWarningDays),
-        safetyStockBufferPercent: String(result.settings.safetyStockBufferPercent),
-      });
-      toast.success(result.message);
-      router.refresh();
-    } catch (error) {
-      if (error instanceof ApiClientError && error.fields) setSystemErrors(error.fields);
-      setSystemFormError(getErrorMessage(error));
-    } finally {
-      setSavingSystem(false);
-    }
-  }
-
-  const systemDirty = Boolean(
-    savedSettings &&
-      (system.expiryWarningDays !== String(savedSettings.expiryWarningDays) ||
-        system.safetyStockBufferPercent !== String(savedSettings.safetyStockBufferPercent))
-  );
-
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -369,144 +323,21 @@ export function SettingsView({ user, settings }: { user: SessionUserDTO; setting
 
       {/* Pengaturan sistem — khusus Admin */}
       {canManageSystem && settings ? (
-        <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning" aria-hidden="true">
-                <SlidersHorizontal className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-lg font-bold tracking-[-0.01em] text-ink">Pengaturan Sistem</h2>
-                <p className="mt-0.5 text-sm text-ink-2">Parameter ini berlaku untuk seluruh pengguna dan langsung dipakai pada perhitungan berikutnya.</p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-warning-line bg-warning-soft px-2.5 py-1 text-2xs font-bold text-warning-700">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Khusus Admin Sistem
-            </span>
-          </div>
-
-          <form onSubmit={handleSystemSubmit} noValidate className="flex flex-col gap-4 p-5">
-            <FormError message={systemFormError} />
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field
-                label="Batas peringatan kedaluwarsa"
-                htmlFor="setting-expiry"
-                error={systemErrors.expiryWarningDays}
-                required
-                hint="Barang dengan sisa masa simpan kurang dari atau sama dengan nilai ini dianggap “mendekati kedaluwarsa” dan memicu peringatan. Rentang 1–90 hari."
-              >
-                <div className="relative">
-                  <input
-                    id="setting-expiry"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={90}
-                    step={1}
-                    value={system.expiryWarningDays}
-                    onChange={(event) => {
-                      setSystem((current) => ({ ...current, expiryWarningDays: event.target.value }));
-                      setSystemErrors((current) => clearKey(current, 'expiryWarningDays'));
-                    }}
-                    aria-invalid={Boolean(systemErrors.expiryWarningDays)}
-                    className="field-input pr-16 tabular"
-                    disabled={savingSystem}
-                  />
-                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-3">hari</span>
-                </div>
-              </Field>
-
-              <Field
-                label="Buffer stok pengaman"
-                htmlFor="setting-buffer"
-                error={systemErrors.safetyStockBufferPercent}
-                required
-                hint="Tambahan persentase pada stok pengaman prediksi untuk mengantisipasi ketidakpastian permintaan. Rentang 0–50%."
-              >
-                <div className="relative">
-                  <input
-                    id="setting-buffer"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={50}
-                    step={1}
-                    value={system.safetyStockBufferPercent}
-                    onChange={(event) => {
-                      setSystem((current) => ({ ...current, safetyStockBufferPercent: event.target.value }));
-                      setSystemErrors((current) => clearKey(current, 'safetyStockBufferPercent'));
-                    }}
-                    aria-invalid={Boolean(systemErrors.safetyStockBufferPercent)}
-                    className="field-input pr-12 tabular"
-                    disabled={savingSystem}
-                  />
-                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-3">%</span>
-                </div>
-              </Field>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 rounded-panel border border-line bg-inset/60 p-4 sm:grid-cols-2">
-              <div className="flex items-start gap-2.5">
-                <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                <p className="text-sm leading-relaxed text-ink-2">
-                  <span className="font-semibold text-ink">Peringatan kedaluwarsa.</span> Dipakai pada status stok, notifikasi otomatis, dashboard,
-                  dan prediksi. Nilai tersimpan saat ini:{' '}
-                  <span className="font-bold text-ink tabular">{savedSettings?.expiryWarningDays ?? settings.expiryWarningDays} hari</span>.
-                </p>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Settings2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <p className="text-sm leading-relaxed text-ink-2">
-                  <span className="font-semibold text-ink">Stok pengaman prediksi.</span> Rumus: 1,65 × simpangan baku penjualan × √waktu kirim ×
-                  (1 + buffer). Nilai tersimpan saat ini:{' '}
-                  <span className="font-bold text-ink tabular">{savedSettings?.safetyStockBufferPercent ?? settings.safetyStockBufferPercent}%</span>.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <p className="text-xs text-ink-3">
-                {systemDirty
-                  ? 'Ada perubahan yang belum disimpan.'
-                  : `Tersimpan: peringatan ${savedSettings?.expiryWarningDays ?? settings.expiryWarningDays} hari · buffer ${savedSettings?.safetyStockBufferPercent ?? settings.safetyStockBufferPercent}%.`}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={!systemDirty || savingSystem}
-                  onClick={() => {
-                    if (!savedSettings) return;
-                    setSystem({
-                      expiryWarningDays: String(savedSettings.expiryWarningDays),
-                      safetyStockBufferPercent: String(savedSettings.safetyStockBufferPercent),
-                    });
-                    setSystemErrors({});
-                    setSystemFormError(null);
-                  }}
-                >
-                  Batalkan Perubahan
-                </Button>
-                <Button type="submit" loading={savingSystem} disabled={!systemDirty}>
-                  {!savingSystem ? <Save className="h-4 w-4" aria-hidden="true" /> : null}
-                  Simpan Pengaturan
-                </Button>
-              </div>
-            </div>
-          </form>
-        </Card>
-      ) : (
+        <SystemSettingsCard
+          settings={settings}
+          products={impactProducts}
+          historyProductCount={historyProductCount}
+        />
+      ) : !canManageSystem && settings ? (
         <InfoNote tone="neutral" icon={<ShieldCheck className="h-4 w-4" />}>
-          <span className="font-semibold text-ink">Pengaturan sistem hanya dapat diubah Admin Sistem.</span> Parameter seperti batas peringatan
-          kedaluwarsa dan buffer stok pengaman prediksi saat ini:{' '}
+          <span className="font-semibold text-ink">Pengaturan sistem hanya dapat diubah Admin Sistem.</span> Nilai tersimpan saat ini:{' '}
           <span className="font-semibold text-ink">
-            peringatan {savedSettings ? `${savedSettings.expiryWarningDays} hari` : '—'} · buffer {savedSettings ? `${savedSettings.safetyStockBufferPercent}%` : '—'}
+            peringatan kedaluwarsa {settings.expiryWarningDays} hari · buffer stok pengaman {settings.safetyStockBufferPercent}%
           </span>
-          . Hubungi Admin Sistem bila perlu menyesuaikannya.
+          . Akun Manajer Toko, Admin Gudang, dan Tim Pengadaan hanya dapat melihat nilai ini. Hubungi Admin Sistem bila perlu
+          menyesuaikannya.
         </InfoNote>
-      )}
+      ) : null}
 
       {/* Tentang & sesi */}
       <div>

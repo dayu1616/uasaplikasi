@@ -290,6 +290,8 @@ export function computeForecast(input: ProductForecastInput): ForecastResultDTO 
     avg30: Math.round(avg30 * 10) / 10,
     trendPercent: Math.round(trendPercent * 10) / 10,
     stdDev: Math.round(stdDev * 10) / 10,
+    rawSafety,
+    rawDemand30: need30Raw,
     safetyStock,
     reorderPoint,
     predicted7,

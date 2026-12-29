@@ -163,6 +163,10 @@ export interface ForecastResultDTO {
   avg30: number;
   trendPercent: number;
   stdDev: number;
+  /** Stok pengaman sebelum buffer: 1,65 x simpangan baku x akar(waktu kirim), belum dibulatkan. */
+  rawSafety: number;
+  /** Kebutuhan 30 hari sebelum dibulatkan (dipakai pratinjau pengaturan buffer). */
+  rawDemand30: number;
   safetyStock: number;
   reorderPoint: number;
   predicted7: number;
